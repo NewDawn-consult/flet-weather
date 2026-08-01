@@ -17,23 +17,68 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Build Flet app (ipa)
-        id: build
-        uses: flet-dev/flet-build-action@v1
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          target: ipa
-          runner-python-version: "3.14"
-          bundled-python-version: "3.14"
-          build-number: ${{ github.run_number }}
-          build-version: "0.1.0"
-          extra-args: >-
-            --product "Flet Weather" --org com.devallix
-            --bundle-id com.devallix.flet-weather-app
-            --company Devallix --copyright "Copyright Devallix 2026. All rights reserved."
+          python-version: "3.14"
+
+      - name: Install flet CLI
+        run: |
+          pip install --quiet \
+            "flet==0.86.4" \
+            "flet-charts==0.86.4" \
+            "flet-geolocator==0.86.4" \
+            "flet-desktop==0.86.4" \
+            "flet-web==0.86.4" \
+            "httpx>=0.28" \
+            "pydantic>=2.10"
+
+      - name: Build iOS app (ipa)
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          flet build ipa \
+            --yes \
+            --product "Flet Weather" \
+            --org com.devallix \
+            --bundle-id com.devallix.flet-weather-app \
+            --company Devallix \
+            --copyright "Copyright Devallix 2026. All rights reserved." \
+            --build-version 0.1.0 \
+            --build-number ${{ github.run_number }}
+
+      - name: Ensure an unsigned .ipa exists (for sideloading)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/ipa
+          shopt -s nullglob
+          ipas=(*.ipa)
+          if [ ${#ipas[@]} -gt 0 ]; then
+            echo "Flet produced: ${ipas[*]}"
+            exit 0
+          fi
+          archives=(*.xcarchive)
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "::error::No .ipa or .xcarchive found in build/ipa"
+            exit 1
+          fi
+          app=$(find "${archives[0]}/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$app" ]; then
+            echo "::error::No .app bundle found inside the archive"
+            exit 1
+          fi
+          echo "Packaging unsigned FletWeather.ipa from $app"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$app" Payload/
+          zip -r -q FletWeather.ipa Payload
+          rm -rf Payload
+          ls -la FletWeather.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v5
         with:
           name: flet-weather-ipa
-          path: ${{ steps.build.outputs.archive-path }}
+          path: build/ipa/*.ipa
           if-no-files-found: error
