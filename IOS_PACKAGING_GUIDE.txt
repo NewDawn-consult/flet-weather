@@ -1,0 +1,275 @@
+============================================================================
+PACKAGING A FLET APP FOR iOS (iPhone/iPad) WITHOUT A MAC
+============================================================================
+Author : Devallix
+App    : Flet Weather
+Date   : 2026
+
+You do NOT need a Mac, Xcode, or an Apple Developer account to BUILD the
+.ipa. Everything below runs on a free GitHub Actions "macos-latest" runner.
+You only need an Apple ID (free) to install the .ipa on your own iPhone.
+
+There are only three things to create/push to GitHub:
+  1. pyproject.toml                    (project + iOS config)
+  2. .github/workflows/build-ios.yml   (the build pipeline)
+  3. .gitignore                        (keeps junk out of the repo)
+
+============================================================================
+1) PREREQUISITES
+============================================================================
+- A Flet app that runs (flet build is not required locally).
+- A free GitHub account and a repository for the project.
+- Git installed on your Windows PC (to push the project).
+- A free Apple ID (for sideloading the final .ipa).
+- A sideload tool on your PC or phone:
+    Sideloadly, AltStore, Cydia Impactor, Feather, etc.
+
+============================================================================
+2) PROJECT SETUP  (pyproject.toml)
+============================================================================
+Important rules that prevent build failures:
+
+  a) Keep the runtime dependencies MINIMAL and "iOS-friendly".
+     ONLY list pure-Python packages plus packages that have iOS wheels
+     on Flet's package index (https://pypi.flet.dev).
+
+     DO NOT add "flet-desktop" or "flet-web" to project.dependencies.
+     flet-web pulls in uvicorn[standard] -> watchfiles, httptools, uvloop,
+     which have NO iOS wheels. With --only-binary :all: pip then fails with:
+       ERROR: ResolutionImpossible ... conflicting dependencies.
+
+  b) The app itself needs location permission. Declare it under [tool.flet].
+
+Minimal pyproject.toml:
+
+    [project]
+    name = "flet-weather-app"
+    version = "0.1.0"
+    description = "A modern cross-platform weather app built with Python and Flet"
+    readme = "README.md"
+    requires-python = ">=3.10"
+    authors = [{ name = "Devallix" }]
+    dependencies = [
+        "flet>=0.86.0",
+        "flet-charts>=0.86.0",
+        "flet-geolocator>=0.86.0",
+        "httpx>=0.28",
+        "pydantic>=2.10",
+    ]
+
+    [project.optional-dependencies]
+    dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
+
+    [tool.flet]
+    permissions = ["location"]
+
+    [tool.flet.ios.info]
+    NSLocationWhenInUseUsageDescription = "Your location is used to show the current weather for your area."
+
+(Keep "flet-desktop"/"flet-web" only in your local requirements.txt / dev
+ environment - they are needed there by the CLI for Windows desktop builds,
+ but they must NOT be shipped inside the iOS app.)
+
+============================================================================
+3) BUILD PIPELINE  (.github/workflows/build-ios.yml)
+============================================================================
+Create this file. It builds the .ipa on a free macOS runner and uploads it
+as a downloadable artifact.
+
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install flet CLI
+        run: |
+          pip install --quiet \
+            "flet==0.86.4" \
+            "flet-charts==0.86.4" \
+            "flet-geolocator==0.86.4" \
+            "flet-desktop==0.86.4" \
+            "flet-web==0.86.4" \
+            "httpx>=0.28" \
+            "pydantic>=2.10"
+
+      - name: Build iOS app (ipa)
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          flet build ipa \
+            --yes \
+            --product "Flet Weather" \
+            --org com.devallix \
+            --bundle-id com.devallix.flet-weather-app \
+            --company Devallix \
+            --copyright "Copyright Devallix 2026. All rights reserved." \
+            --build-version 0.1.0 \
+            --build-number ${{ github.run_number }}
+
+      - name: Ensure an unsigned .ipa exists (for sideloading)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/ipa
+          shopt -s nullglob
+          ipas=(*.ipa)
+          if [ ${#ipas[@]} -gt 0 ]; then
+            echo "Flet produced: ${ipas[*]}"
+            exit 0
+          fi
+          archives=(*.xcarchive)
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "::error::No .ipa or .xcarchive found in build/ipa"
+            exit 1
+          fi
+          app=$(find "${archives[0]}/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$app" ]; then
+            echo "::error::No .app bundle found inside the archive"
+            exit 1
+          fi
+          echo "Packaging unsigned FletWeather.ipa from $app"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$app" Payload/
+          zip -r -q FletWeather.ipa Payload
+          rm -rf Payload
+          ls -la FletWeather.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: flet-weather-ipa
+          path: build/ipa/*.ipa
+          if-no-files-found: error
+
+NOTES on the workflow:
+- "flet build ipa" requires macOS; the runner provides Xcode + Flutter
+  (flet installs Flutter automatically because of "--yes").
+- No signing certificate is used, so the .ipa is UNsigned. That is exactly
+  what we want: the sideload tool re-signs it with your free Apple ID.
+- If Xcode only exports an .xcarchive (no signing configured), the extra
+  step packages the .app into a Payload/ zip - which IS a valid .ipa.
+- Build metadata (product/org/bundle-id/company/copyright) is applied via
+  the flet build flags. Change them to match YOUR app/company.
+
+============================================================================
+4) GITIGNORE  (.gitignore)
+============================================================================
+Keep build outputs, virtualenvs and IDE files OUT of git (otherwise you
+push megabytes of junk to GitHub):
+
+    # Python
+    __pycache__/
+    *.py[cod]
+    *.egg-info/
+    .pytest_cache/
+    .venv/
+    venv/
+
+    # Build artifacts
+    build/
+    dist/
+    installer/
+
+    # IDEs
+    .idea/
+    .vscode/
+
+============================================================================
+5) PUSH TO GITHUB
+============================================================================
+Open PowerShell in the project folder:
+
+    git init
+    git add .
+    git commit -m "Initial commit"
+    git branch -M main
+    git remote add origin https://github.com/<your-username>/<your-repo>.git
+    git push -u origin main
+
+Then in the browser:
+    GitHub -> Repo -> Actions -> "Build iOS IPA" -> "Run workflow"
+The workflow also runs automatically on every push to "main".
+
+============================================================================
+6) DOWNLOAD THE .ipa
+============================================================================
+1. Actions -> click the finished run.
+2. In the "Artifacts" box download "flet-weather-ipa".
+3. Unzip the downloaded archive. It contains the .ipa file
+   (e.g. FletWeather.ipa or Runner.ipa).
+
+============================================================================
+7) INSTALL ON THE IPHONE (SIDELOADING)
+============================================================================
+1. Connect your iPhone to the PC (or use the tool's Wi-Fi mode).
+2. Open your sideload tool (Sideloadly / AltStore / Impactor / Feather).
+3. Drag the .ipa into the tool, choose your device, enter your Apple ID.
+   If 2-factor authentication is enabled, generate an "App-Specific
+   Password" at https://appleid.apple.com and paste it in.
+4. Tap Install / Start.
+5. On the iPhone: Settings -> General -> VPN & Device Management ->
+   tap your developer profile -> Trust.
+6. Launch the app and allow Location access when prompted.
+
+FREE APPLE ID LIMITATIONS (important):
+- The install EXPIRES every 7 days. Re-open the sideload tool and re-sign
+  the same .ipa (your app data is kept).
+- A free Apple ID can have at most 3 signed apps at once.
+- Some tools strip entitlements and the app can crash on launch; if that
+  happens, try a different sideload tool.
+
+============================================================================
+8) TROUBLESHOOTING
+============================================================================
+- "Could not parse `flet --version --json` output"
+    Seen with flet-dev/flet-build-action@v1. Fixed by calling
+    "flet build ipa" directly (as this guide does).
+- "Node.js 20 is deprecated ... actions/checkout@v4"
+    Only a warning. Bump the actions: checkout@v5, setup-python@v6,
+    upload-artifact@v5 (all Node 24).
+- "ERROR: Cannot install flet-charts==0.86.x ... and flet>=0.86.0 because
+   these package versions have conflicting dependencies"
+    Caused by shipping flet-desktop/flet-web (or any binary package without
+    iOS wheels) in project.dependencies. Remove them from pyproject.toml.
+    Only binary packages listed on https://pypi.flet.dev have iOS wheels.
+- Build fails on Flutter/Xcode versions
+    flet resolves the Flutter version it needs and installs it with --yes.
+    If asked for Rosetta on Apple Silicon, flet handles it in CI.
+- Artifact is empty / if-no-files-found error
+    The "Ensure an unsigned .ipa exists" step should have created one from
+    the .xcarchive. If both are missing, inspect the "Build iOS app" step
+    log for the real error.
+
+============================================================================
+9) AFTERWARDS
+============================================================================
+- Want a real signed app (no 7-day expiry, >3 apps, App Store/TestFlight)?
+  Join the Apple Developer Program ($99/yr), create an App ID + signing
+  certificate + provisioning profile, and add
+  --ios-team-id, --ios-signing-certificate and --ios-provisioning-profile
+  to the build step (see https://flet.dev/docs/publish/ios).
+- This project (Flet Weather, Devallix) used exactly this guide.
+
+============================================================================
+End of guide
+============================================================================
