@@ -9,8 +9,6 @@ dependencies = [
     "flet>=0.86.0",
     "flet-charts>=0.86.0",
     "flet-geolocator>=0.86.0",
-    "flet-desktop>=0.86.0",
-    "flet-web>=0.86.0",
     "httpx>=0.28",
     "pydantic>=2.10",
 ]
