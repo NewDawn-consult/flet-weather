@@ -1,0 +1,39 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Flet app (ipa)
+        id: build
+        uses: flet-dev/flet-build-action@v1
+        with:
+          target: ipa
+          runner-python-version: "3.14"
+          bundled-python-version: "3.14"
+          build-number: ${{ github.run_number }}
+          build-version: "0.1.0"
+          extra-args: >-
+            --product "Flet Weather" --org com.devallix
+            --bundle-id com.devallix.flet-weather-app
+            --company Devallix --copyright "Copyright Devallix 2026. All rights reserved."
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flet-weather-ipa
+          path: ${{ steps.build.outputs.archive-path }}
+          if-no-files-found: error

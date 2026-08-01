@@ -1,0 +1,40 @@
+[project]
+name = "flet-weather-app"
+version = "0.1.0"
+description = "A modern cross-platform weather app built with Python and Flet"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Devallix" }]
+dependencies = [
+    "flet>=0.86.0",
+    "flet-charts>=0.86.0",
+    "flet-geolocator>=0.86.0",
+    "flet-desktop>=0.86.0",
+    "flet-web>=0.86.0",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
+
+[tool.flet]
+permissions = ["location"]
+
+[tool.flet.android.permission]
+"android.permission.ACCESS_FINE_LOCATION" = true
+"android.permission.ACCESS_COARSE_LOCATION" = true
+
+[tool.flet.ios.info]
+NSLocationWhenInUseUsageDescription = "Your location is used to show the current weather for your area."
+
+[tool.flet.macos.info]
+NSLocationUsageDescription = "Your location is used to show the current weather for your area."
+
+[tool.flet.macos.entitlement]
+"com.apple.security.personal-information.location" = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
