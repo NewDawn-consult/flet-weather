@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import flet as ft
 
 from core.controller import AppController
+
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
 
 async def run_app(page: ft.Page) -> None:
@@ -13,6 +17,7 @@ async def run_app(page: ft.Page) -> None:
     page.window.height = 780
     page.window.min_width = 380
     page.window.min_height = 600
+    page.window.icon = str(ASSETS_DIR / "app_icon.ico")
 
     controller = AppController(page)
     controller.rebuild()
