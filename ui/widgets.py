@@ -94,6 +94,17 @@ def current_group(controller, fallback: tuple[str, int] = ("clear", 1)) -> tuple
     return info.group, int(bundle.current.is_day)
 
 
+def visible_scrollbar() -> ft.Scrollbar:
+    """Scrollbar config that keeps the thumb visible whenever content overflows."""
+    return ft.Scrollbar(
+        thumb_visibility=True,
+        track_visibility=True,
+        thickness=4,
+        radius=2,
+        interactive=True,
+    )
+
+
 def screen(controller, header, body_controls: list, group: str = "clear", is_day: int = 1) -> ft.Container:
     """Full-bleed gradient screen with a centered, width-capped scroll body."""
     light = controller.light
@@ -110,6 +121,7 @@ def screen(controller, header, body_controls: list, group: str = "clear", is_day
         expand=True,
         spacing=8,
         padding=ft.Padding(left=16, top=10, right=16, bottom=24),
+        scroll=visible_scrollbar(),
         controls=controls,
     )
     return ft.Container(
@@ -129,7 +141,11 @@ def glass(controller, content, padding=14, radius=20, on_click=None) -> ft.Conta
         content=content,
         padding=padding,
         border_radius=radius,
-        bgcolor=palette.glass(light),
+        gradient=ft.LinearGradient(
+            begin=ft.Alignment(0, -1),
+            end=ft.Alignment(0, 1),
+            colors=palette.glass_gradient(light),
+        ),
         border=ft.Border.all(1, palette.glass_border(light)),
         ink=True,
         on_click=on_click,

@@ -7,7 +7,9 @@ from core.models import DailyPoint, HourlyPoint
 from core.weather_codes import condition_for
 from ui import palette
 from ui import widgets
+from ui.theme import ACCENT_ALT
 from ui.widgets import (
+    ELLIPSIS,
     condition_icon,
     current_group,
     fmt_hour,
@@ -18,14 +20,13 @@ from ui.widgets import (
     section_title,
 )
 
-_CHART_BLUE = "#00C6FF"
-_CHART_GREEN = "#54D98C"
+_CHART_BLUE = ACCENT_ALT
+_CHART_GREEN = "#34D399"
 
 
 class ForecastView:
     def __init__(self, controller) -> None:
         self.ctr = controller
-        self._tab = 0
 
     def build(self):
         ctr = self.ctr
@@ -42,62 +43,68 @@ class ForecastView:
                 ctr, ctr.error or "No forecast available yet.", action=retry
             )
 
-        tabs = ft.Tabs(
-            length=3,
-            selected_index=self._tab,
-            on_change=self._on_tab,
-            expand=True,
-            content=ft.Column(
-                spacing=0,
-                controls=[
-                    ft.TabBar(
-                        tabs=[
-                            ft.Tab(label="Hourly"),
-                            ft.Tab(label="7 days"),
-                            ft.Tab(label="Charts"),
-                        ],
-                        divider_color=ft.Colors.TRANSPARENT,
-                    ),
-                    ft.TabBarView(
-                        expand=True,
-                        controls=[
-                            self._hourly(bundle.hourly[:24]),
-                            self._daily(bundle.daily),
-                            self._charts(bundle.hourly[:24]),
-                        ],
-                    ),
-                ],
-            ),
-        )
         group, day = current_group(ctr)
         subtitle = f"{fmt_int(bundle.current.temperature)}° now · 7-day outlook"
+        panels = [
+            self._hourly(bundle.hourly[:24]),
+            self._daily(bundle.daily),
+            self._charts(bundle.hourly[:24]),
+        ]
         return screen(
             ctr,
             widgets.location_header(ctr, subtitle=subtitle),
-            [tabs],
+            [self._tab_bar(), panels[ctr.forecast_tab]],
             group,
             day,
         )
 
-    def _on_tab(self, e) -> None:
-        try:
-            self._tab = int(e.data)
-        except (TypeError, ValueError):
-            self._tab = int(getattr(e.control, "selected_index", 0))
+    def _tab_bar(self) -> ft.Row:
+        ctr = self.ctr
+        light = ctr.light
+        on = palette.on_color(light)
+        mut = palette.muted(light)
+        labels = ["Hourly", "7 days", "Charts"]
+        buttons = []
+        for i, label in enumerate(labels):
+            selected = i == ctr.forecast_tab
+            buttons.append(
+                ft.Container(
+                    expand=True,
+                    alignment=ft.Alignment(0, 0),
+                    bgcolor=(
+                        ft.Colors.with_opacity(0.28, on)
+                        if selected
+                        else ft.Colors.with_opacity(0.0, on)
+                    ),
+                    border_radius=10,
+                    padding=ft.Padding(top=10, bottom=10, left=6, right=6),
+                    content=ft.Text(
+                        label,
+                        size=13,
+                        weight=(
+                            ft.FontWeight.W_600 if selected else ft.FontWeight.W_500
+                        ),
+                        color=on if selected else mut,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                    on_click=lambda _e, idx=i: self._switch_tab(idx),
+                    ink=True,
+                )
+            )
+        return ft.Row(spacing=4, controls=buttons)
+
+    def _switch_tab(self, index: int) -> None:
+        if self.ctr.forecast_tab == index:
+            return
+        self.ctr.forecast_tab = index
+        self.ctr.rebuild()
 
     def _hourly(self, hours: list[HourlyPoint]) -> ft.Column:
         ctr = self.ctr
-        strip = ft.Row(
-            scroll=ft.ScrollMode.AUTO,
-            spacing=10,
-            controls=[self._hour_card(h) for h in hours],
-        )
         return ft.Column(
             spacing=12,
-            controls=[
-                section_title(ctr, "Next 24 hours", icon=ft.Icons.ACCESS_TIME),
-                strip,
-            ],
+            controls=[section_title(ctr, "Next 24 hours", icon=ft.Icons.ACCESS_TIME)]
+            + [self._hour_card(h) for h in hours],
         )
 
     def _hour_card(self, h: HourlyPoint) -> ft.Container:
@@ -108,45 +115,62 @@ class ForecastView:
         cond = condition_for(h.weather_code)
         icon = getattr(ft.Icons, cond.icon if h.is_day else cond.icon_night, ft.Icons.CLOUD)
         prob = h.precipitation_probability or 0
-        precip = (
-            ft.Row(
-                spacing=3,
-                controls=[
-                    ft.Icon(ft.Icons.WATER_DROP, size=10, color=_CHART_BLUE),
-                    ft.Text(f"{int(prob)}%", size=10, color=_CHART_BLUE),
-                ],
-            )
-            if prob >= 10
-            else ft.Text("", size=10)
-        )
-        return ft.Container(
-            width=78,
-            height=122,
-            padding=ft.Padding(left=10, top=12, right=10, bottom=12),
-            border_radius=18,
-            bgcolor=palette.glass(light),
-            border=ft.Border.all(1, palette.glass_border(light)),
-            content=ft.Column(
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=7,
-                controls=[
-                    ft.Text(fmt_hour(h.time), size=12, color=mut),
-                    ft.Icon(icon, size=22, color=on),
-                    ft.Text(f"{fmt_int(h.temperature)}°", size=15, weight=ft.FontWeight.W_700, color=on),
-                    precip,
-                ],
+        precip = ft.Container(
+            width=48,
+            alignment=ft.Alignment(1, 0),
+            content=(
+                ft.Row(
+                    spacing=3,
+                    controls=[
+                        ft.Icon(ft.Icons.WATER_DROP, size=12, color=_CHART_BLUE),
+                        ft.Text(f"{int(prob)}%", size=12, color=_CHART_BLUE),
+                    ],
+                )
+                if prob >= 10
+                else None
             ),
         )
+        body = ft.Row(
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=12,
+            controls=[
+                ft.Text(
+                    fmt_hour(h.time),
+                    size=13,
+                    weight=ft.FontWeight.W_600,
+                    color=on,
+                    width=64,
+                ),
+                ft.Icon(icon, size=22, color=on),
+                ft.Text(
+                    cond.label,
+                    size=13,
+                    color=mut,
+                    expand=True,
+                    max_lines=1,
+                    overflow=ELLIPSIS,
+                ),
+                precip,
+                ft.Text(
+                    f"{fmt_int(h.temperature)}°",
+                    size=16,
+                    weight=ft.FontWeight.W_700,
+                    color=on,
+                    width=44,
+                    text_align=ft.TextAlign.RIGHT,
+                ),
+            ],
+        )
+        return glass(ctr, body, padding=12, radius=16)
 
     def _daily(self, days: list[DailyPoint]) -> ft.Column:
         ctr = self.ctr
         week_min = min((d.temperature_min for d in days), default=0)
         week_max = max((d.temperature_max for d in days), default=30)
-        tiles = [
-            self._daily_tile(d, idx == 0, week_min, week_max)
-            for idx, d in enumerate(days)
-        ]
-        return ft.Column(spacing=10, controls=tiles)
+        return ft.Column(
+            spacing=10,
+            controls=[self._daily_tile(d, idx == 0, week_min, week_max) for idx, d in enumerate(days)],
+        )
 
     def _daily_tile(
         self, d: DailyPoint, is_today: bool, week_min: float, week_max: float
@@ -168,40 +192,73 @@ class ForecastView:
             if precip > 0
             else ft.Container(width=58)
         )
-        body = ft.Row(
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            controls=[
-                ft.Text(
-                    fmt_weekday(d.date, is_today),
-                    size=14,
-                    weight=ft.FontWeight.W_600,
-                    color=on,
-                    width=56,
-                ),
-                condition_icon(d.weather_code, True, size=20, color=on),
-                precip_text,
-                ft.Text(
-                    f"{fmt_int(d.temperature_max)}°",
-                    size=14,
-                    weight=ft.FontWeight.W_600,
-                    color=on,
-                    width=36,
-                    text_align=ft.TextAlign.RIGHT,
-                ),
-                ft.Row(
-                    expand=True,
-                    alignment=ft.MainAxisAlignment.CENTER,
-                    controls=[widgets.temp_range_bar(ctr, d.temperature_min, d.temperature_max, week_min, week_max)],
-                ),
-                ft.Text(
-                    f"{fmt_int(d.temperature_min)}°",
-                    size=13,
-                    color=mut,
-                    width=36,
-                    text_align=ft.TextAlign.RIGHT,
-                ),
-            ],
+        day = ft.Text(
+            fmt_weekday(d.date, is_today),
+            size=14,
+            weight=ft.FontWeight.W_600,
+            color=on,
+            width=56,
         )
+        icon = condition_icon(d.weather_code, True, size=20, color=on)
+        high = ft.Text(
+            f"{fmt_int(d.temperature_max)}°",
+            size=14,
+            weight=ft.FontWeight.W_600,
+            color=on,
+            width=36,
+            text_align=ft.TextAlign.RIGHT,
+        )
+        low = ft.Text(
+            f"{fmt_int(d.temperature_min)}°",
+            size=13,
+            color=mut,
+            width=36,
+            text_align=ft.TextAlign.RIGHT,
+        )
+        if ctr.content_width >= 520:
+            bar = ft.Row(
+                expand=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                controls=[
+                    widgets.temp_range_bar(
+                        ctr,
+                        d.temperature_min,
+                        d.temperature_max,
+                        week_min,
+                        week_max,
+                        width=max(min(ctr.content_width - 282, 260), 120),
+                    )
+                ],
+            )
+            body = ft.Row(
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[day, icon, precip_text, high, bar, low],
+            )
+        else:
+            bar = ft.Row(
+                expand=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                controls=[
+                    widgets.temp_range_bar(
+                        ctr,
+                        d.temperature_min,
+                        d.temperature_max,
+                        week_min,
+                        week_max,
+                        width=max(ctr.content_width - 150, 80),
+                    )
+                ],
+            )
+            body = ft.Column(
+                spacing=8,
+                controls=[
+                    ft.Row(spacing=10, controls=[day, icon, precip_text]),
+                    ft.Row(
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[high, bar, low],
+                    ),
+                ],
+            )
         return glass(ctr, body, padding=13, radius=18)
 
     def _charts(self, hours: list[HourlyPoint]) -> ft.Column:

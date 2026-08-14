@@ -21,7 +21,7 @@ async def run_app(page: ft.Page) -> None:
 
     controller = AppController(page)
     controller.rebuild()
-    page.on_resize = lambda _e: controller.rebuild()
+    page.on_resize = lambda _e: controller.rebuild(animate=False)
     await controller.bootstrap()
 
 

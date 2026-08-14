@@ -45,6 +45,7 @@ class AppController:
         self.geolocator = self._make_geolocator()
 
         self.nav_index = 0
+        self.forecast_tab = 0
         self.location: Location | None = None
         self.bundle = None
         self.loading = False
@@ -53,6 +54,7 @@ class AppController:
         self.searching = False
         self.place_summaries: dict[tuple[float, float], dict] = {}
         self.places_loading = False
+        self._switcher: ft.AnimatedSwitcher | None = None
 
     # ------------------------------------------------------------------ geo
     def _make_geolocator(self) -> ftg.Geolocator:
@@ -82,7 +84,11 @@ class AppController:
 
     @property
     def wide(self) -> bool:
-        return (self.page.width or 0) >= 900
+        return (self.page.width or 800) >= 900
+
+    @property
+    def phone(self) -> bool:
+        return (self.page.width or 800) < 600
 
     @property
     def content_width(self) -> int:
@@ -90,8 +96,8 @@ class AppController:
         if width >= 1200:
             return 1000
         if width >= 900:
-            return 820
-        return max(width, 320)
+            return min(820, width - 140)
+        return max(width - 32, 200)
 
     @property
     def temp_unit_symbol(self) -> str:
@@ -111,11 +117,32 @@ class AppController:
         return "in" if self.preferences.precipitation_unit == "inch" else "mm"
 
     # ------------------------------------------------------------- UI shell
-    def rebuild(self) -> None:
+    _ANIM_DURATION = ft.Duration(milliseconds=320)
+    _NO_ANIM = ft.Duration(milliseconds=0)
+
+    def rebuild(self, animate: bool = True) -> None:
         apply_theme(self.page, self.preferences.theme_mode)
         shell = self._wide_shell() if self.wide else self._narrow_shell()
-        self.page.controls.clear()
-        self.page.add(ft.SafeArea(expand=True, content=shell))
+        if self._switcher is None:
+            self._switcher = ft.AnimatedSwitcher(
+                content=shell,
+                duration=self._ANIM_DURATION,
+                reverse_duration=ft.Duration(milliseconds=200),
+                switch_in_curve=ft.AnimationCurve.EASE_OUT,
+                switch_out_curve=ft.AnimationCurve.EASE_IN,
+                transition=ft.AnimatedSwitcherTransition.FADE,
+                expand=True,
+            )
+            self.page.controls.clear()
+            self.page.add(ft.SafeArea(expand=True, content=self._switcher))
+        else:
+            if animate:
+                self._switcher.duration = self._ANIM_DURATION
+                self._switcher.reverse_duration = ft.Duration(milliseconds=200)
+            else:
+                self._switcher.duration = self._NO_ANIM
+                self._switcher.reverse_duration = self._NO_ANIM
+            self._switcher.content = shell
         self.page.update()
 
     def _wide_shell(self) -> ft.Row:

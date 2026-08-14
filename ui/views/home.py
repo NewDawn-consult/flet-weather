@@ -19,7 +19,7 @@ from ui.widgets import (
     uv_band,
 )
 
-_ACCENT_GREEN = "#54D98C"
+_ACCENT_GREEN = "#34D399"
 
 
 class HomeView:
@@ -47,6 +47,9 @@ class HomeView:
         cond = condition_for(cur.weather_code)
         is_day = bool(cur.is_day)
         group, day = current_group(ctr)
+        compact = ctr.content_width < 480
+        temp_size = 64 if compact else 92
+        icon_size = 56 if compact else 84
 
         hero = widgets.glass(
             ctr,
@@ -55,11 +58,11 @@ class HomeView:
                 spacing=8,
                 controls=[
                     condition_icon(
-                        cur.weather_code, is_day, size=84, color=palette.icon_tint(light)
+                        cur.weather_code, is_day, size=icon_size, color=palette.icon_tint(light)
                     ),
                     ft.Text(
                         f"{fmt_int(cur.temperature)}°",
-                        size=92,
+                        size=temp_size,
                         weight=ft.FontWeight.W_200,
                         color=on,
                         height=1.05,
@@ -81,8 +84,8 @@ class HomeView:
                     ),
                 ],
             ),
-            padding=26,
-            radius=28,
+            padding=20 if compact else 26,
+            radius=24 if compact else 28,
         )
 
         pills = []

@@ -95,14 +95,28 @@ class SettingsView:
             ],
         )
 
-    def _theme_row(self) -> ft.SegmentedButton:
-        ctr = self.ctr
+    def _segmented(self, selected: list, on_change, segments: list) -> ft.SegmentedButton:
+        kwargs = {}
+        if self.ctr.phone:
+            kwargs["style"] = ft.ButtonStyle(
+                visual_density=ft.VisualDensity.COMPACT,
+                text_style=ft.TextStyle(size=12),
+            )
         return ft.SegmentedButton(
-            selected=[ctr.preferences.theme_mode],
+            selected=selected,
             expand=True,
             show_selected_icon=False,
-            on_change=self._on_theme,
-            segments=[
+            on_change=on_change,
+            segments=segments,
+            **kwargs,
+        )
+
+    def _theme_row(self) -> ft.SegmentedButton:
+        ctr = self.ctr
+        return self._segmented(
+            [ctr.preferences.theme_mode],
+            self._on_theme,
+            [
                 ft.Segment(value="system", label=ft.Text("System")),
                 ft.Segment(value="light", label=ft.Text("Light")),
                 ft.Segment(value="dark", label=ft.Text("Dark")),
@@ -111,12 +125,10 @@ class SettingsView:
 
     def _temp_segmented(self) -> ft.SegmentedButton:
         ctr = self.ctr
-        return ft.SegmentedButton(
-            selected=[ctr.preferences.temperature_unit],
-            expand=True,
-            show_selected_icon=False,
-            on_change=lambda e: ctr.set_temperature_unit(self._picked(e, "celsius")),
-            segments=[
+        return self._segmented(
+            [ctr.preferences.temperature_unit],
+            lambda e: ctr.set_temperature_unit(self._picked(e, "celsius")),
+            [
                 ft.Segment(value="celsius", label=ft.Text("°C")),
                 ft.Segment(value="fahrenheit", label=ft.Text("°F")),
             ],
@@ -124,12 +136,10 @@ class SettingsView:
 
     def _wind_segmented(self) -> ft.SegmentedButton:
         ctr = self.ctr
-        return ft.SegmentedButton(
-            selected=[ctr.preferences.wind_speed_unit],
-            expand=True,
-            show_selected_icon=False,
-            on_change=lambda e: ctr.set_wind_speed_unit(self._picked(e, "kmh")),
-            segments=[
+        return self._segmented(
+            [ctr.preferences.wind_speed_unit],
+            lambda e: ctr.set_wind_speed_unit(self._picked(e, "kmh")),
+            [
                 ft.Segment(value="kmh", label=ft.Text("km/h")),
                 ft.Segment(value="ms", label=ft.Text("m/s")),
                 ft.Segment(value="mph", label=ft.Text("mph")),
@@ -139,12 +149,10 @@ class SettingsView:
 
     def _precip_segmented(self) -> ft.SegmentedButton:
         ctr = self.ctr
-        return ft.SegmentedButton(
-            selected=[ctr.preferences.precipitation_unit],
-            expand=True,
-            show_selected_icon=False,
-            on_change=lambda e: ctr.set_precipitation_unit(self._picked(e, "mm")),
-            segments=[
+        return self._segmented(
+            [ctr.preferences.precipitation_unit],
+            lambda e: ctr.set_precipitation_unit(self._picked(e, "mm")),
+            [
                 ft.Segment(value="mm", label=ft.Text("mm")),
                 ft.Segment(value="inch", label=ft.Text("in")),
             ],
